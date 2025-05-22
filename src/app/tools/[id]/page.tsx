@@ -1,3 +1,4 @@
+import * as React from 'react';
 import { fetchToolById } from '@/lib/actions';
 import { notFound } from 'next/navigation';
 import Image from 'next/image';
