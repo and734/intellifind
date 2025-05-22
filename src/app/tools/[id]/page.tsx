@@ -5,7 +5,7 @@ import Image from 'next/image';
 import Link from 'next/link';
 import { Badge } from '@/components/ui/badge';
 import { Button } from '@/components/ui/button';
-import { ArrowLeft, CalendarDays, ExternalLink, Tag, Briefcase, CircleDollarSign, Info, Globe } from 'lucide-react';
+import { ArrowLeft, CalendarDays, ExternalLink, Tag, Briefcase, CircleDollarSign, Info, Globe, Bot } from 'lucide-react';
 import { Card, CardContent, CardHeader, CardTitle } from '@/components/ui/card';
 import { Separator } from '@/components/ui/separator';
 
@@ -32,14 +32,20 @@ export default async function ToolDetailPage({ params }: { params: { id: string 
       <Card className="overflow-hidden shadow-xl rounded-xl">
         <CardHeader className="p-6 bg-secondary/30">
           <div className="flex flex-col md:flex-row items-start gap-6">
-            <Image
-              src={tool.logo_url || `https://placehold.co/128x128.png?text=${tool.name[0]}`}
-              alt={`${tool.name} logo`}
-              width={128}
-              height={128}
-              className="rounded-lg border-2 border-border object-cover"
-              data-ai-hint="logo software"
-            />
+            {tool.logo_url ? (
+              <Image
+                src={tool.logo_url}
+                alt={`${tool.name} logo`}
+                width={128}
+                height={128}
+                className="rounded-lg border-2 border-border object-cover"
+                data-ai-hint="logo software"
+              />
+            ) : (
+              <div className="w-32 h-32 rounded-lg border-2 border-border bg-muted flex items-center justify-center">
+                <Bot className="w-20 h-20 text-muted-foreground" />
+              </div>
+            )}
             <div className="flex-1">
               <h1 className="text-4xl font-bold text-primary mb-2">{tool.name}</h1>
               <p className="text-lg text-muted-foreground mb-4">{tool.brief_description}</p>

@@ -3,7 +3,7 @@ import Image from 'next/image';
 import type { Tool } from '@/types';
 import { Card, CardContent, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
 import { Badge } from '@/components/ui/badge';
-import { ArrowUpRight, Tag, Briefcase, CircleDollarSign } from 'lucide-react';
+import { ArrowUpRight, Tag, Briefcase, CircleDollarSign, Bot } from 'lucide-react';
 import { Button } from '@/components/ui/button';
 
 interface ToolCardProps {
@@ -15,14 +15,20 @@ const ToolCard: React.FC<ToolCardProps> = ({ tool }) => {
     <Card className="flex flex-col h-full overflow-hidden shadow-lg hover:shadow-xl transition-shadow duration-300 rounded-xl">
       <CardHeader className="p-4">
         <div className="flex items-start gap-4">
-          <Image
-            src={tool.logo_url || `https://placehold.co/64x64.png?text=${tool.name[0]}`}
-            alt={`${tool.name} logo`}
-            width={64}
-            height={64}
-            className="rounded-md border"
-            data-ai-hint="logo company"
-          />
+          {tool.logo_url ? (
+            <Image
+              src={tool.logo_url}
+              alt={`${tool.name} logo`}
+              width={64}
+              height={64}
+              className="rounded-md border object-cover"
+              data-ai-hint="logo company"
+            />
+          ) : (
+            <div className="w-16 h-16 rounded-md border bg-muted flex items-center justify-center">
+              <Bot className="w-10 h-10 text-muted-foreground" />
+            </div>
+          )}
           <div className="flex-1">
             <CardTitle className="text-xl font-semibold text-primary mb-1 leading-tight">
               <Link href={`/tools/${tool.id}`} className="hover:underline">
