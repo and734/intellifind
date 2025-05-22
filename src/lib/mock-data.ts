@@ -1,3 +1,4 @@
+
 import type { Category, Tool } from '@/types';
 
 export const categories: Category[] = [
@@ -79,7 +80,7 @@ export const tools: Tool[] = [
     logo_url: 'https://placehold.co/100x100.png',
     date_added: new Date('2023-05-12T13:00:00Z').toISOString(),
     last_updated: new Date('2023-11-10T17:30:00Z').toISOString(),
-    is_published: false, // Example of an unpublished tool
+    is_published: true, // Changed from false to true
     categories: [categories[0], categories[1], categories[3], categories[6]], // Generative AI, NLP, Content Creation, Marketing
   },
 ];

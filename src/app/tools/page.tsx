@@ -1,17 +1,17 @@
+
 import { Suspense } from 'react';
 import { fetchTools, fetchCategories } from '@/lib/actions';
 import ToolCard from '@/components/tools/ToolCard';
 import PaginationControls from '@/components/common/PaginationControls';
 import ToolFilters from '@/components/tools/ToolFilters';
 import { Skeleton } from '@/components/ui/skeleton';
-import { AlertCircle, ListX } from 'lucide-react';
-import { Alert, AlertDescription, AlertTitle } from "@/components/ui/alert";
+import { ListX } from 'lucide-react';
+import type { Tool } from '@/types';
 
 const ITEMS_PER_PAGE = 9;
 
-async function ToolsList({ currentPage, categoryId, searchQuery }: { currentPage: number, categoryId?: number, searchQuery?: string }) {
-  const { data: tools, total } = await fetchTools(currentPage, ITEMS_PER_PAGE, categoryId, searchQuery);
-
+// Changed ToolsList to be a presentational component
+function ToolsList({ tools }: { tools: Tool[] }) {
   if (tools.length === 0) {
     return (
       <div className="col-span-full flex flex-col items-center justify-center py-16 text-center">
@@ -66,24 +66,19 @@ export default async function ToolsPage({
 
   const categories = await fetchCategories();
   
-  // Find category ID from name if name is passed, otherwise use ID directly if number
   let categoryId: number | undefined = undefined;
   if (categoryIdParam) {
     const foundCategoryById = categories.find(c => c.id.toString() === categoryIdParam);
     if (foundCategoryById) {
       categoryId = foundCategoryById.id;
     } else {
-       // This part handles if category name was passed in URL (e.g. from homepage links)
-       // It's generally better to use IDs in query params for robustness
       const foundCategoryByName = categories.find(c => c.name.toLowerCase() === categoryIdParam.toLowerCase());
       if(foundCategoryByName) categoryId = foundCategoryByName.id;
     }
   }
 
-
-  // Fetch total count for pagination based on current filters for accurate totalPages
-  // This could be optimized by fetchTools returning totalPages or totalItems based on filters
-  const { total } = await fetchTools(1, ITEMS_PER_PAGE * 1000, categoryId, searchQuery); // Fetch all to get total count for current filter
+  // Fetch tools and total count in one go
+  const { data: tools, total } = await fetchTools(currentPage, ITEMS_PER_PAGE, categoryId, searchQuery);
   const totalPages = Math.ceil(total / ITEMS_PER_PAGE);
 
   return (
@@ -99,16 +94,19 @@ export default async function ToolsPage({
       
       <Suspense fallback={<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"><ToolsListSkeleton /></div>}>
         <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          <ToolsList currentPage={currentPage} categoryId={categoryId} searchQuery={searchQuery} />
+          {/* Pass fetched tools to ToolsList */}
+          <ToolsList tools={tools} />
         </div>
       </Suspense>
 
-      <PaginationControls
-        currentPage={currentPage}
-        totalPages={totalPages}
-        hasNextPage={currentPage < totalPages}
-        hasPrevPage={currentPage > 1}
-      />
+      {totalPages > 0 && (
+        <PaginationControls
+          currentPage={currentPage}
+          totalPages={totalPages}
+          hasNextPage={currentPage < totalPages}
+          hasPrevPage={currentPage > 1}
+        />
+      )}
     </div>
   );
 }
