@@ -10,21 +10,22 @@ import { Input } from '@/components/ui/input';
 import { Textarea } from '@/components/ui/textarea';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select';
 import { Checkbox } from '@/components/ui/checkbox';
-import type { Category, NewToolFormData, EditToolFormData, Tool } from '@/types';
+import type { Category, NewToolFormData, Tool } from '@/types';
 import { getAICategorySuggestions } from '@/lib/actions';
 import { useState, useTransition } from 'react';
 import { Sparkles, Loader2 } from 'lucide-react';
 import { useToast } from '@/hooks/use-toast';
 import { Card, CardContent, CardDescription, CardFooter, CardHeader, CardTitle } from '@/components/ui/card';
+import { useRouter } from 'next/navigation'; // Import useRouter
 
 const pricingModels = ['Free', 'Freemium', 'Paid', 'Open Source', 'Free Trial'] as const;
 
 const formSchema = z.object({
   name: z.string().min(3, { message: 'Name must be at least 3 characters.' }).max(100),
-  website_url: z.string().url({ message: 'Please enter a valid URL.' }).or(z.literal('')), // Allow empty or valid URL, especially for pre-fill
+  website_url: z.string().url({ message: 'Please enter a valid URL.' }).or(z.literal('')),
   brief_description: z.string().min(10, { message: 'Brief description must be at least 10 characters.' }).max(200),
   detailed_description: z.string().optional(),
-  logo_url: z.string().url({ message: 'Please enter a valid logo URL.' }).or(z.literal('')), // Allow empty or valid URL
+  logo_url: z.string().url({ message: 'Please enter a valid logo URL.' }).or(z.literal('')),
   pricing_model: z.enum(pricingModels),
   platform: z.string().optional(),
   category_ids: z.array(z.number()).min(1, { message: 'Please select at least one category.' }),
@@ -34,12 +35,12 @@ type ToolFormValues = z.infer<typeof formSchema>;
 
 interface ToolFormProps {
   allCategories: Category[];
-  initialData?: Tool | null; // For editing
+  initialData?: Tool | null;
   onSubmit: (data: ToolFormValues) => Promise<Tool | undefined | null>;
   isEditMode?: boolean;
-  initialName?: string; // For pre-filling from AI idea
-  initialDescription?: string; // For pre-filling from AI idea
-  initialSuggestedCategoryNames?: string[]; // For pre-filling from AI idea
+  initialName?: string;
+  initialDescription?: string;
+  initialSuggestedCategoryNames?: string[];
 }
 
 const ToolForm: React.FC<ToolFormProps> = ({ 
@@ -52,9 +53,10 @@ const ToolForm: React.FC<ToolFormProps> = ({
   initialSuggestedCategoryNames 
 }) => {
   const [isSubmitting, startSubmitTransition] = useTransition();
-  const [isSuggestingCtx, startSuggestCtxTransition] = useTransition(); // For context-specific category suggestions
-  const [suggestedAITags, setSuggestedAITags] = useState<string[]>([]); // For context-specific category suggestions
+  const [isSuggestingCtx, startSuggestCtxTransition] = useTransition();
+  const [suggestedAITags, setSuggestedAITags] = useState<string[]>([]);
   const { toast } = useToast();
+  const router = useRouter(); // Initialize useRouter
 
   let preSelectedCategoryIds: number[] = [];
   if (!initialData && initialSuggestedCategoryNames && initialSuggestedCategoryNames.length > 0) {
@@ -66,9 +68,8 @@ const ToolForm: React.FC<ToolFormProps> = ({
     });
   }
 
-
   const defaultValues: Partial<ToolFormValues> = initialData
-    ? { // Edit mode
+    ? {
         name: initialData.name,
         website_url: initialData.website_url,
         brief_description: initialData.brief_description,
@@ -78,9 +79,9 @@ const ToolForm: React.FC<ToolFormProps> = ({
         platform: initialData.platform || '',
         category_ids: initialData.categories.map(cat => cat.id),
       }
-    : { // New tool mode (potentially with pre-fill from AI idea)
+    : {
         name: initialName || '',
-        website_url: '', // Website URL should be manually entered by admin
+        website_url: '',
         brief_description: initialDescription || '',
         detailed_description: '',
         logo_url: 'https://placehold.co/100x100.png',
@@ -104,7 +105,6 @@ const ToolForm: React.FC<ToolFormProps> = ({
             description: `"${data.name}" has been successfully ${isEditMode ? 'updated' : 'added'}.`,
           });
           if (!isEditMode) {
-             // Reset form to blank for new entry, not to pre-filled values
             form.reset({ 
               name: '', website_url: '', brief_description: '', detailed_description: '', 
               logo_url: 'https://placehold.co/100x100.png', pricing_model: 'Free', 
@@ -112,6 +112,7 @@ const ToolForm: React.FC<ToolFormProps> = ({
             });
             setSuggestedAITags([]); 
           }
+          router.push('/admin'); // Navigate to admin page after success
         } else {
           toast({
             title: "Error",
@@ -130,7 +131,7 @@ const ToolForm: React.FC<ToolFormProps> = ({
     });
   };
 
-  const handleSuggestContextCategories = async () => { // Renamed to avoid conflict
+  const handleSuggestContextCategories = async () => {
     const toolName = form.getValues('name');
     const toolDescription = form.getValues('brief_description');
 
@@ -208,7 +209,7 @@ const ToolForm: React.FC<ToolFormProps> = ({
                     <Input placeholder="https://example.com" {...field} />
                   </FormControl>
                    <FormDescription>
-                    A valid website URL is required. This URL will also be used to attempt logo scraping if a specific logo URL is not provided or is left as the placeholder.
+                    A valid website URL. This URL will also be used to attempt logo scraping if a specific logo URL is not provided or is left as the placeholder.
                    </FormDescription>
                   <FormMessage />
                 </FormItem>

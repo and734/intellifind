@@ -23,12 +23,12 @@ export interface Tool {
 
 export type ToolFormDataCore = {
   name: string;
-  website_url: string;
+  website_url: string; // Can be empty string as per Zod schema: .url().or(z.literal(''))
   brief_description: string;
   detailed_description?: string;
   pricing_model: 'Free' | 'Freemium' | 'Paid' | 'Open Source' | 'Free Trial';
   platform?: string;
-  logo_url: string;
+  logo_url: string; // Can be empty string as per Zod schema
   category_ids: number[];
 };
 
@@ -62,3 +62,7 @@ export interface AISuggestNewToolIdeasResponse {
   suggestions: SuggestedToolIdea[];
 }
 
+export interface BatchCreateResponse {
+  successCount: number;
+  errorCount: number;
+}

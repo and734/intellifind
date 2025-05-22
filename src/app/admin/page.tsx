@@ -1,56 +1,51 @@
 
-'use client'; // This page now manages client-side state for the dialog
+'use client';
 
 import Link from 'next/link';
 import { Button } from '@/components/ui/button';
-import { PlusCircle, ListChecks, Sparkles, Loader2 } from 'lucide-react';
-import { fetchAllToolsForAdmin, getNewToolIdeasAction } from '@/lib/actions'; // Updated import
+import { PlusCircle, ListChecks, Sparkles, Loader2, CheckSquare, Square } from 'lucide-react';
+import { fetchAllToolsForAdmin, getNewToolIdeasAction, batchCreateDraftToolsFromSuggestions } from '@/lib/actions';
 import AdminToolTable from '@/components/admin/AdminToolTable';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import type { Tool, SuggestedToolIdea } from '@/types'; // Updated import
-import ToolSuggestionDialog from '@/components/admin/ToolSuggestionDialog'; // New import
+import type { Tool, SuggestedToolIdea, BatchCreateResponse } from '@/types';
+import ToolSuggestionDialog from '@/components/admin/ToolSuggestionDialog';
 import { useEffect, useState, useTransition } from 'react';
 import { useToast } from '@/hooks/use-toast';
 
-
-// This part remains a Server Component to fetch initial tools
-async function InitialAdminDataFetcher() {
-  const tools = await fetchAllToolsForAdmin();
-  return <AdminToolTable tools={tools} />;
-}
-
-
 export default function AdminDashboardPage() {
-  const [tools, setTools] = useState<Tool[]>([]); // To store tools after initial load or updates
+  const [tools, setTools] = useState<Tool[]>([]);
   const [isLoadingTools, setIsLoadingTools] = useState(true);
 
   const [suggestedToolIdeas, setSuggestedToolIdeas] = useState<SuggestedToolIdea[]>([]);
   const [isSuggestionsDialogOpen, setIsSuggestionsDialogOpen] = useState(false);
   const [isLoadingSuggestions, startSuggestionTransition] = useTransition();
+  const [isBatchCreating, startBatchCreateTransition] = useTransition();
   
   const { toast } = useToast();
 
+  const loadTools = async () => {
+    setIsLoadingTools(true);
+    try {
+      const fetchedTools = await fetchAllToolsForAdmin();
+      setTools(fetchedTools);
+    } catch (error) {
+      console.error("Failed to fetch admin tools:", error);
+      toast({ title: "Error", description: "Failed to load tools.", variant: "destructive" });
+    } finally {
+      setIsLoadingTools(false);
+    }
+  };
+
   useEffect(() => {
-    const loadTools = async () => {
-      setIsLoadingTools(true);
-      try {
-        const fetchedTools = await fetchAllToolsForAdmin();
-        setTools(fetchedTools);
-      } catch (error) {
-        console.error("Failed to fetch admin tools:", error);
-        toast({ title: "Error", description: "Failed to load tools.", variant: "destructive" });
-      } finally {
-        setIsLoadingTools(false);
-      }
-    };
     loadTools();
-  }, [toast]);
+  // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, []); // Fetch tools on initial mount
 
 
   const handleFetchToolIdeas = async () => {
     startSuggestionTransition(async () => {
       try {
-        const ideas = await getNewToolIdeasAction(5); // Fetch 5 ideas
+        const ideas = await getNewToolIdeasAction(5);
         setSuggestedToolIdeas(ideas);
         setIsSuggestionsDialogOpen(true);
       } catch (error) {
@@ -58,6 +53,31 @@ export default function AdminDashboardPage() {
         toast({
           title: "Error Fetching Ideas",
           description: "Could not retrieve AI-generated tool ideas. Please try again.",
+          variant: "destructive",
+        });
+      }
+    });
+  };
+
+  const handleBatchCreateTools = async (selectedIdeas: SuggestedToolIdea[]) => {
+    if (selectedIdeas.length === 0) {
+      toast({ title: "No Tools Selected", description: "Please select at least one tool idea to create as a draft.", variant: "default" });
+      return;
+    }
+    startBatchCreateTransition(async () => {
+      try {
+        const result: BatchCreateResponse = await batchCreateDraftToolsFromSuggestions(selectedIdeas);
+        toast({
+          title: "Batch Creation Complete",
+          description: `${result.successCount} draft tool(s) created. ${result.errorCount > 0 ? `${result.errorCount} failed.` : ''}`,
+        });
+        setIsSuggestionsDialogOpen(false); // Close dialog after creation
+        await loadTools(); // Refresh the tools list
+      } catch (error) {
+        console.error("Failed to batch create tool drafts:", error);
+        toast({
+          title: "Batch Creation Error",
+          description: "Could not create draft tools. Please try again.",
           variant: "destructive",
         });
       }
@@ -72,7 +92,7 @@ export default function AdminDashboardPage() {
           <p className="text-muted-foreground">Manage AI tools and categories.</p>
         </div>
         <div className="flex space-x-2">
-          <Button onClick={handleFetchToolIdeas} disabled={isLoadingSuggestions} variant="outline" className="bg-accent text-accent-foreground hover:bg-accent/90">
+          <Button onClick={handleFetchToolIdeas} disabled={isLoadingSuggestions || isBatchCreating} variant="outline" className="bg-accent text-accent-foreground hover:bg-accent/90">
             {isLoadingSuggestions ? <Loader2 className="mr-2 h-5 w-5 animate-spin" /> : <Sparkles className="mr-2 h-5 w-5" />}
             Suggest Tool Ideas
           </Button>
@@ -101,6 +121,8 @@ export default function AdminDashboardPage() {
         isOpen={isSuggestionsDialogOpen}
         onOpenChange={setIsSuggestionsDialogOpen}
         suggestedTools={suggestedToolIdeas}
+        onBatchCreate={handleBatchCreateTools}
+        isBatchCreating={isBatchCreating}
       />
     </div>
   );
