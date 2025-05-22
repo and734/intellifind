@@ -1,3 +1,4 @@
+
 'use client';
 
 import { zodResolver } from '@hookform/resolvers/zod';
@@ -20,7 +21,7 @@ const pricingModels = ['Free', 'Freemium', 'Paid', 'Open Source', 'Free Trial'] 
 
 const formSchema = z.object({
   name: z.string().min(3, { message: 'Name must be at least 3 characters.' }).max(100),
-  website_url: z.string().url({ message: 'Please enter a valid URL.' }),
+  website_url: z.string().url({ message: 'Please enter a valid URL.' }).or(z.literal('')), // Allow empty or valid URL, especially for pre-fill
   brief_description: z.string().min(10, { message: 'Brief description must be at least 10 characters.' }).max(200),
   detailed_description: z.string().optional(),
   logo_url: z.string().url({ message: 'Please enter a valid logo URL.' }).or(z.literal('')), // Allow empty or valid URL
@@ -36,16 +37,38 @@ interface ToolFormProps {
   initialData?: Tool | null; // For editing
   onSubmit: (data: ToolFormValues) => Promise<Tool | undefined | null>;
   isEditMode?: boolean;
+  initialName?: string; // For pre-filling from AI idea
+  initialDescription?: string; // For pre-filling from AI idea
+  initialSuggestedCategoryNames?: string[]; // For pre-filling from AI idea
 }
 
-const ToolForm: React.FC<ToolFormProps> = ({ allCategories, initialData, onSubmit, isEditMode = false }) => {
+const ToolForm: React.FC<ToolFormProps> = ({ 
+  allCategories, 
+  initialData, 
+  onSubmit, 
+  isEditMode = false,
+  initialName,
+  initialDescription,
+  initialSuggestedCategoryNames 
+}) => {
   const [isSubmitting, startSubmitTransition] = useTransition();
-  const [isSuggesting, startSuggestTransition] = useTransition();
-  const [suggestedAITags, setSuggestedAITags] = useState<string[]>([]);
+  const [isSuggestingCtx, startSuggestCtxTransition] = useTransition(); // For context-specific category suggestions
+  const [suggestedAITags, setSuggestedAITags] = useState<string[]>([]); // For context-specific category suggestions
   const { toast } = useToast();
 
+  let preSelectedCategoryIds: number[] = [];
+  if (!initialData && initialSuggestedCategoryNames && initialSuggestedCategoryNames.length > 0) {
+    const lowerCaseSuggestedNames = initialSuggestedCategoryNames.map(name => name.toLowerCase().trim());
+    allCategories.forEach(cat => {
+      if (lowerCaseSuggestedNames.includes(cat.name.toLowerCase().trim())) {
+        preSelectedCategoryIds.push(cat.id);
+      }
+    });
+  }
+
+
   const defaultValues: Partial<ToolFormValues> = initialData
-    ? {
+    ? { // Edit mode
         name: initialData.name,
         website_url: initialData.website_url,
         brief_description: initialData.brief_description,
@@ -55,15 +78,15 @@ const ToolForm: React.FC<ToolFormProps> = ({ allCategories, initialData, onSubmi
         platform: initialData.platform || '',
         category_ids: initialData.categories.map(cat => cat.id),
       }
-    : {
-        name: '',
-        website_url: '',
-        brief_description: '',
+    : { // New tool mode (potentially with pre-fill from AI idea)
+        name: initialName || '',
+        website_url: '', // Website URL should be manually entered by admin
+        brief_description: initialDescription || '',
         detailed_description: '',
         logo_url: 'https://placehold.co/100x100.png',
         pricing_model: 'Free',
         platform: '',
-        category_ids: [],
+        category_ids: preSelectedCategoryIds,
       };
 
   const form = useForm<ToolFormValues>({
@@ -81,8 +104,13 @@ const ToolForm: React.FC<ToolFormProps> = ({ allCategories, initialData, onSubmi
             description: `"${data.name}" has been successfully ${isEditMode ? 'updated' : 'added'}.`,
           });
           if (!isEditMode) {
-            form.reset(defaultValues); // Reset form for new entry
-            setSuggestedAITags([]); // Clear suggestions
+             // Reset form to blank for new entry, not to pre-filled values
+            form.reset({ 
+              name: '', website_url: '', brief_description: '', detailed_description: '', 
+              logo_url: 'https://placehold.co/100x100.png', pricing_model: 'Free', 
+              platform: '', category_ids: [] 
+            });
+            setSuggestedAITags([]); 
           }
         } else {
           toast({
@@ -102,29 +130,28 @@ const ToolForm: React.FC<ToolFormProps> = ({ allCategories, initialData, onSubmi
     });
   };
 
-  const handleSuggestCategories = async () => {
+  const handleSuggestContextCategories = async () => { // Renamed to avoid conflict
     const toolName = form.getValues('name');
     const toolDescription = form.getValues('brief_description');
 
     if (!toolName || !toolDescription) {
       toast({
         title: "Missing Information",
-        description: "Please enter a tool name and brief description to get suggestions.",
+        description: "Please enter a tool name and brief description to get category suggestions for this specific tool.",
         variant: "destructive",
       });
       return;
     }
 
-    startSuggestTransition(async () => {
+    startSuggestCtxTransition(async () => {
       try {
         const suggestions = await getAICategorySuggestions({ toolName, toolDescription });
         setSuggestedAITags(suggestions);
         toast({
-          title: "AI Suggestions Ready!",
-          description: `${suggestions.length} categories suggested. Review and select below.`,
+          title: "AI Category Suggestions Ready!",
+          description: `${suggestions.length} categories suggested by AI for this tool. Review and select below.`,
         });
         
-        // Attempt to pre-select categories based on suggestions
         const currentCategoryIds = form.getValues('category_ids') || [];
         const newCategoryIds = new Set<number>(currentCategoryIds);
         suggestions.forEach(suggestedName => {
@@ -136,10 +163,10 @@ const ToolForm: React.FC<ToolFormProps> = ({ allCategories, initialData, onSubmi
         form.setValue('category_ids', Array.from(newCategoryIds), { shouldValidate: true });
 
       } catch (error) {
-        console.error("AI Suggestion error:", error);
+        console.error("AI Contextual Suggestion error:", error);
         toast({
           title: "AI Suggestion Error",
-          description: "Could not fetch AI category suggestions. Please try again or select manually.",
+          description: "Could not fetch AI category suggestions for this tool. Please try again or select manually.",
           variant: "destructive",
         });
       }
@@ -180,6 +207,7 @@ const ToolForm: React.FC<ToolFormProps> = ({ allCategories, initialData, onSubmi
                   <FormControl>
                     <Input placeholder="https://example.com" {...field} />
                   </FormControl>
+                   <FormDescription>A valid website URL is required. The system will attempt to scrape a logo if not provided.</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -190,11 +218,11 @@ const ToolForm: React.FC<ToolFormProps> = ({ allCategories, initialData, onSubmi
               name="logo_url"
               render={({ field }) => (
                 <FormItem>
-                  <FormLabel>Logo URL</FormLabel>
+                  <FormLabel>Logo URL (Optional)</FormLabel>
                   <FormControl>
                     <Input placeholder="https://placehold.co/100x100.png" {...field} />
                   </FormControl>
-                   <FormDescription>Provide a direct link to the tool's logo. Use https://placehold.co for placeholders.</FormDescription>
+                   <FormDescription>Direct link to the logo. If left as placeholder or empty, the system will try to find one from the Website URL.</FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
@@ -269,13 +297,13 @@ const ToolForm: React.FC<ToolFormProps> = ({ allCategories, initialData, onSubmi
             
             <div className="space-y-2">
               <FormLabel>Categories</FormLabel>
-              <Button type="button" variant="outline" size="sm" onClick={handleSuggestCategories} disabled={isSuggesting} className="mb-2 bg-accent text-accent-foreground hover:bg-accent/90">
-                {isSuggesting ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
-                Suggest Categories with AI
+               <Button type="button" variant="outline" size="sm" onClick={handleSuggestContextCategories} disabled={isSuggestingCtx} className="mb-2 bg-accent/80 text-accent-foreground hover:bg-accent/70">
+                {isSuggestingCtx ? <Loader2 className="mr-2 h-4 w-4 animate-spin" /> : <Sparkles className="mr-2 h-4 w-4" />}
+                Suggest Categories (for this tool)
               </Button>
               {suggestedAITags.length > 0 && (
                 <div className="p-3 bg-secondary/50 rounded-md text-sm">
-                  <p className="font-medium mb-1">AI Suggested Tags:</p>
+                  <p className="font-medium mb-1">AI Suggested Categories (for this tool):</p>
                   <ul className="list-disc list-inside text-muted-foreground">
                     {suggestedAITags.map(tag => <li key={tag}>{tag}</li>)}
                   </ul>
@@ -306,7 +334,7 @@ const ToolForm: React.FC<ToolFormProps> = ({ allCategories, initialData, onSubmi
                 )}
               />
                {form.formState.errors.category_ids && <p className="text-sm font-medium text-destructive">{form.formState.errors.category_ids.message}</p>}
-              <FormDescription>Select all relevant categories. Use AI suggestions as a guide.</FormDescription>
+              <FormDescription>Select all relevant categories. Use AI suggestions as a guide. AI suggested categories based on the tool name and description (if provided) are auto-selected.</FormDescription>
             </div>
           </CardContent>
           <CardFooter>

@@ -2,8 +2,9 @@
 'use server';
 
 import { categories as mockCategories, tools as mockTools } from './mock-data';
-import type { Category, Tool, NewToolFormData, AISuggestionRequest } from '@/types';
+import type { Category, Tool, NewToolFormData, AISuggestionRequest, SuggestedToolIdea, AISuggestNewToolIdeasInput } from '@/types';
 import { suggestCategories as suggestCategoriesAI } from '@/ai/flows/suggest-categories';
+import { suggestNewToolIdeas as suggestNewToolIdeasAI } from '@/ai/flows/suggest-new-tool-ideas';
 import { revalidatePath } from 'next/cache';
 import axios from 'axios';
 import * as cheerio from 'cheerio';
@@ -236,5 +237,25 @@ export async function getAICategorySuggestions(data: AISuggestionRequest): Promi
   } catch (error) {
     console.error("Error fetching AI category suggestions:", error);
     return []; 
+  }
+}
+
+export async function getNewToolIdeasAction(count: number = 5): Promise<SuggestedToolIdea[]> {
+  await simulateDBDelay(100); // Shorter delay for AI, longer for "DB"
+  try {
+    // Fetch current category names to pass to the AI
+    const currentCategories = await fetchCategories();
+    const existingCategoryNames = currentCategories.map(cat => cat.name);
+
+    const input: AISuggestNewToolIdeasInput = { existingCategoryNames, count };
+    const result = await suggestNewToolIdeasAI(input);
+    return result.suggestions;
+  } catch (error) {
+    console.error("Error fetching AI new tool ideas:", error);
+    // Fallback to a few generic ideas if AI fails
+    return [
+      { name: "AI Idea Fetch Failed: RecoveryBot", brief_description: "A tool to help recover from AI errors.", potential_category_names: ["Utilities"] },
+      { name: "AI Idea Fetch Failed: ManualEntry Helper", brief_description: "Assists in manual data entry tasks.", potential_category_names: ["Productivity"] },
+    ];
   }
 }

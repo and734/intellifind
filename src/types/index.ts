@@ -36,7 +36,7 @@ export type NewToolFormData = ToolFormDataCore;
 
 export type EditToolFormData = ToolFormDataCore & { id: number };
 
-// For AI category suggestion
+// For AI category suggestion for a specific tool
 export interface AISuggestionRequest {
   toolName: string;
   toolDescription: string;
@@ -45,3 +45,20 @@ export interface AISuggestionRequest {
 export interface AISuggestionResponse {
   suggestedCategories: string[];
 }
+
+// For AI suggesting new tool ideas
+export interface SuggestedToolIdea {
+  name: string;
+  brief_description: string;
+  potential_category_names: string[];
+}
+
+export interface AISuggestNewToolIdeasInput {
+  existingCategoryNames: string[]; // To help AI ground suggestions
+  count?: number; // Number of ideas to generate
+}
+
+export interface AISuggestNewToolIdeasResponse {
+  suggestions: SuggestedToolIdea[];
+}
+
