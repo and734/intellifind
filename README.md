@@ -1,4 +1,4 @@
-# Firebase Studio
+# Ai Web Search App
 
 This is a NextJS starter in Firebase Studio.
 
