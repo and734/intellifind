@@ -1,3 +1,4 @@
+
 'use client';
 
 import { useState, useEffect } from 'react';
@@ -14,15 +15,20 @@ interface ToolFiltersProps {
   initialSearchQuery?: string;
 }
 
+const ALL_CATEGORIES_VALUE = "_all"; // Define a constant for the special value
+
 const ToolFilters: React.FC<ToolFiltersProps> = ({ categories, initialCategoryId, initialSearchQuery }) => {
   const router = useRouter();
   const pathname = usePathname();
   const searchParams = useSearchParams();
 
+  // selectedCategoryId will store the actual category ID, or an empty string for "All Categories" placeholder state
   const [selectedCategoryId, setSelectedCategoryId] = useState<string>(initialCategoryId || '');
   const [searchQuery, setSearchQuery] = useState<string>(initialSearchQuery || '');
 
   useEffect(() => {
+    // When URL params change, update our local state
+    // If 'category' param is not present, selectedCategoryId becomes '', triggering placeholder
     setSelectedCategoryId(searchParams.get('category') || '');
     setSearchQuery(searchParams.get('search') || '');
   }, [searchParams]);
@@ -31,14 +37,12 @@ const ToolFilters: React.FC<ToolFiltersProps> = ({ categories, initialCategoryId
   const handleFilterChange = () => {
     const current = new URLSearchParams(Array.from(searchParams.entries()));
     
-    if (selectedCategoryId) {
-      const category = categories.find(c => c.id.toString() === selectedCategoryId);
-      if (category) {
-        current.set('category', category.id.toString()); // Use ID for query param
-      } else {
-        current.delete('category');
-      }
+    // selectedCategoryId here is the value from the Select component's state
+    // It can be an actual category ID, or '' (if reset or initialized to placeholder state)
+    if (selectedCategoryId && selectedCategoryId !== ALL_CATEGORIES_VALUE) {
+      current.set('category', selectedCategoryId);
     } else {
+      // If selectedCategoryId is empty OR it's our special _all value, remove category filter
       current.delete('category');
     }
 
@@ -53,10 +57,24 @@ const ToolFilters: React.FC<ToolFiltersProps> = ({ categories, initialCategoryId
   };
 
   const handleResetFilters = () => {
-    setSelectedCategoryId('');
+    setSelectedCategoryId(''); // Set to empty to show placeholder
     setSearchQuery('');
-    router.push(`${pathname}?page=1`);
+    // Construct clean URL, keeping only page=1 or removing it entirely if preferred
+    const current = new URLSearchParams();
+    current.set('page', '1');
+    router.push(`${pathname}?${current.toString()}`);
   }
+  
+  // This function will be called by the Select's onValueChange
+  // It translates the special "_all" value from the SelectItem into an empty string for our state,
+  // which maintains the placeholder behavior.
+  const handleSelectValueChange = (value: string) => {
+    if (value === ALL_CATEGORIES_VALUE) {
+      setSelectedCategoryId('');
+    } else {
+      setSelectedCategoryId(value);
+    }
+  };
 
   return (
     <div className="mb-8 p-6 bg-card rounded-xl shadow-lg">
@@ -77,12 +95,18 @@ const ToolFilters: React.FC<ToolFiltersProps> = ({ categories, initialCategoryId
         </div>
         <div className="md:col-span-1">
           <label htmlFor="category" className="block text-sm font-medium text-foreground mb-1">Filter by Category</label>
-          <Select value={selectedCategoryId} onValueChange={setSelectedCategoryId}>
+          <Select 
+            value={selectedCategoryId === '' ? ALL_CATEGORIES_VALUE : selectedCategoryId} 
+            onValueChange={handleSelectValueChange}
+          >
             <SelectTrigger id="category">
+              {/* The placeholder shows if the Select's effective value is '' (managed by handleSelectValueChange) */}
+              {/* Or more accurately, when selectedCategoryId (our state) is '' */}
               <SelectValue placeholder="All Categories" />
             </SelectTrigger>
             <SelectContent>
-              <SelectItem value="">All Categories</SelectItem>
+              {/* This item allows user to explicitly select "All Categories" */}
+              <SelectItem value={ALL_CATEGORIES_VALUE}>All Categories</SelectItem>
               {categories.map((category) => (
                 <SelectItem key={category.id} value={category.id.toString()}>
                   {category.name}
