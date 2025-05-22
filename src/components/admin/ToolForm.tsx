@@ -207,7 +207,9 @@ const ToolForm: React.FC<ToolFormProps> = ({
                   <FormControl>
                     <Input placeholder="https://example.com" {...field} />
                   </FormControl>
-                   <FormDescription>A valid website URL is required. The system will attempt to scrape a logo if not provided.</FormDescription>
+                   <FormDescription>
+                    A valid website URL is required. This URL will also be used to attempt logo scraping if a specific logo URL is not provided or is left as the placeholder.
+                   </FormDescription>
                   <FormMessage />
                 </FormItem>
               )}
