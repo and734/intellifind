@@ -175,6 +175,26 @@ export async function fetchCategories(): Promise<Category[]> {
 
 export async function createTool(formData: NewToolFormData): Promise<Tool | null> {
   await simulateDBDelay();
+
+  // Check for duplicates
+  const existingToolByName = mockTools.find(
+    (tool) => tool.name.toLowerCase() === formData.name.toLowerCase()
+  );
+  if (existingToolByName) {
+    console.error(`Error: Tool with name "${formData.name}" already exists.`);
+    return null; // Or throw an error, or return a specific error object
+  }
+
+  if (formData.website_url) {
+    const existingToolByUrl = mockTools.find(
+      (tool) => tool.website_url === formData.website_url
+    );
+    if (existingToolByUrl) {
+      console.error(`Error: Tool with website URL "${formData.website_url}" already exists.`);
+      return null;
+    }
+  }
+
   try {
     const newTool = await _internalCreateTool(formData, true); // Enable logo scraping
     // Note: _internalCreateTool sets is_published to false. Publishing is a separate step.
@@ -194,15 +214,42 @@ export async function updateTool(id: number, formData: NewToolFormData): Promise
     return undefined;
   }
 
+  // Check for duplicates, excluding the current tool being edited
+  const existingToolByName = mockTools.find(
+    (tool) => tool.id !== id && tool.name.toLowerCase() === formData.name.toLowerCase()
+  );
+  if (existingToolByName) {
+    console.error(`Error: Another tool with name "${formData.name}" already exists.`);
+    return undefined; 
+  }
+
+  if (formData.website_url) {
+    const existingToolByUrl = mockTools.find(
+      (tool) => tool.id !== id && tool.website_url === formData.website_url
+    );
+    if (existingToolByUrl) {
+      console.error(`Error: Another tool with website URL "${formData.website_url}" already exists.`);
+      return undefined;
+    }
+  }
+
   let finalLogoUrl = formData.logo_url;
-  if (formData.website_url && (mockTools[toolIndex].logo_url === formData.logo_url && (!finalLogoUrl || finalLogoUrl.startsWith('https://placehold.co')))) {
+  // Check if logo_url is the placeholder AND it was also the placeholder before this update OR if it's a new tool with placeholder
+  // Only attempt scrape if website_url is present and logo is placeholder or unchanged placeholder
+  const currentToolLogo = mockTools[toolIndex].logo_url;
+  if (formData.website_url && 
+      (!formData.logo_url || formData.logo_url.startsWith('https://placehold.co')) && 
+      (formData.logo_url === currentToolLogo || !currentToolLogo || currentToolLogo.startsWith('https://placehold.co'))) {
     console.log(`Attempting to scrape logo for update: ${formData.website_url}`);
     const scrapedLogo = await scrapeLogoUrl(formData.website_url);
     if (scrapedLogo) {
       finalLogoUrl = scrapedLogo;
       console.log(`Scraped logo found for update: ${finalLogoUrl}`);
     } else {
-      console.log(`Scraping failed for update, using provided or existing placeholder: ${finalLogoUrl}`);
+      console.log(`Scraping failed for update, using provided or existing placeholder: ${finalLogoUrl || 'https://placehold.co/100x100.png'}`);
+      if (!finalLogoUrl || finalLogoUrl.startsWith('https://placehold.co')) {
+        finalLogoUrl = 'https://placehold.co/100x100.png';
+      }
     }
   } else if (!finalLogoUrl) {
      finalLogoUrl = 'https://placehold.co/100x100.png';
@@ -282,6 +329,16 @@ export async function batchCreateDraftToolsFromSuggestions(suggestions: Suggeste
 
   for (const suggestion of suggestions) {
     try {
+      // Check for duplicates before attempting to create a draft
+      const existingToolByName = mockTools.find(
+        (tool) => tool.name.toLowerCase() === suggestion.name.toLowerCase()
+      );
+      if (existingToolByName) {
+        console.warn(`Skipping draft creation for "${suggestion.name}" as a tool with this name already exists.`);
+        errorCount++; // Or handle this scenario differently, e.g., don't count as error but as a skip
+        continue;
+      }
+
       const category_ids = suggestion.potential_category_names
         .map(name => allSysCategories.find(cat => cat.name.toLowerCase() === name.toLowerCase()))
         .filter(cat => cat !== undefined)
@@ -295,24 +352,14 @@ export async function batchCreateDraftToolsFromSuggestions(suggestions: Suggeste
         logo_url: 'https://placehold.co/100x100.png', // Default placeholder
         pricing_model: 'Free', // Default
         platform: "", // Default
-        category_ids: category_ids.length > 0 ? category_ids : [], // Assign empty if no match, though form schema requires at least one.
-                                                                  // This might need adjustment if schema is strict. For now, assume form allows 0 for programmatic creation.
-                                                                  // Or, assign a default category if none match.
-                                                                  // For safety, let's ensure at least one valid category if possible, or handle failure.
+        category_ids: category_ids.length > 0 ? category_ids : [], 
       };
       
-      // If no categories matched, and form requires one, this tool creation might fail validation if we used the main createTool with Zod.
-      // For _internalCreateTool, we bypass Zod validation for this specific part of category_ids.
-      // However, ToolForm schema requires min(1) category.
-      // So, if category_ids is empty, we should perhaps skip or assign a "Miscellaneous" category.
-      // For now, if mapping results in empty category_ids, this specific draft might not be ideal.
-      // Let's assume for now that we want to create it, and it can be fixed by admin later.
-      // Or, make _internalCreateTool more robust to handle empty category_ids if it's a strict requirement.
-
       const createdTool = await _internalCreateTool(formData, false); // No logo scraping for drafts from suggestions
       if (createdTool) {
         successCount++;
       } else {
+        // This case might not be hit if _internalCreateTool always succeeds or throws
         errorCount++;
       }
     } catch (e) {
@@ -327,3 +374,6 @@ export async function batchCreateDraftToolsFromSuggestions(suggestions: Suggeste
   
   return { successCount, errorCount };
 }
+
+
+    
