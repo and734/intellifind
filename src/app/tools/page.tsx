@@ -33,6 +33,8 @@ function ToolsList({ tools }: { tools: Tool[] }) {
   );
 }
 
+// This function is not directly used by ToolsPage anymore if Suspense is removed, 
+// but it's still used by src/app/tools/loading.tsx, so it should remain.
 function ToolsListSkeleton() {
   return Array.from({ length: ITEMS_PER_PAGE }).map((_, index) => (
     <div key={index} className="bg-card p-4 rounded-xl shadow-lg">
@@ -92,12 +94,10 @@ export default async function ToolsPage({
 
       <ToolFilters categories={categories} initialCategoryId={categoryId?.toString()} initialSearchQuery={searchQuery} />
       
-      <Suspense fallback={<div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6"><ToolsListSkeleton /></div>}>
-        <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
-          {/* Pass fetched tools to ToolsList */}
-          <ToolsList tools={tools} />
-        </div>
-      </Suspense>
+      {/* Removed Suspense wrapper. The page-level loading.tsx will handle loading UI. */}
+      <div className="grid grid-cols-1 md:grid-cols-2 lg:grid-cols-3 gap-6">
+        <ToolsList tools={tools} />
+      </div>
 
       {totalPages > 0 && (
         <PaginationControls
