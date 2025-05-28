@@ -1,6 +1,8 @@
 
 'use server';
 
+import * as fs from 'fs';
+import * as path from 'path';
 import { categories as mockCategories, tools as mockTools } from './mock-data';
 import type { Category, Tool, NewToolFormData, AISuggestionRequest, SuggestedToolIdea, AISuggestNewToolIdeasInput, BatchCreateResponse } from '@/types';
 import { suggestCategories as suggestCategoriesAI } from '@/ai/flows/suggest-categories';
@@ -182,7 +184,7 @@ export async function createTool(formData: NewToolFormData): Promise<Tool | null
   );
   if (existingToolByName) {
     console.error(`Error: Tool with name "${formData.name}" already exists.`);
-    return null; // Or throw an error, or return a specific error object
+    return null; 
   }
 
   if (formData.website_url) {
@@ -197,7 +199,6 @@ export async function createTool(formData: NewToolFormData): Promise<Tool | null
 
   try {
     const newTool = await _internalCreateTool(formData, true); // Enable logo scraping
-    // Note: _internalCreateTool sets is_published to false. Publishing is a separate step.
     revalidatePath('/admin');
     revalidatePath('/tools');
     return newTool;
@@ -234,8 +235,6 @@ export async function updateTool(id: number, formData: NewToolFormData): Promise
   }
 
   let finalLogoUrl = formData.logo_url;
-  // Check if logo_url is the placeholder AND it was also the placeholder before this update OR if it's a new tool with placeholder
-  // Only attempt scrape if website_url is present and logo is placeholder or unchanged placeholder
   const currentToolLogo = mockTools[toolIndex].logo_url;
   if (formData.website_url && 
       (!formData.logo_url || formData.logo_url.startsWith('https://placehold.co')) && 
@@ -258,8 +257,8 @@ export async function updateTool(id: number, formData: NewToolFormData): Promise
 
   const toolCategories = mockCategories.filter(cat => formData.category_ids.includes(cat.id));
   const updatedTool: Tool = {
-    ...mockTools[toolIndex], // Preserve existing fields like is_published, date_added
-    ...formData, // Apply new form data
+    ...mockTools[toolIndex], 
+    ...formData, 
     logo_url: finalLogoUrl,
     last_updated: new Date().toISOString(),
     categories: toolCategories,
@@ -329,13 +328,12 @@ export async function batchCreateDraftToolsFromSuggestions(suggestions: Suggeste
 
   for (const suggestion of suggestions) {
     try {
-      // Check for duplicates before attempting to create a draft
       const existingToolByName = mockTools.find(
         (tool) => tool.name.toLowerCase() === suggestion.name.toLowerCase()
       );
       if (existingToolByName) {
         console.warn(`Skipping draft creation for "${suggestion.name}" as a tool with this name already exists.`);
-        errorCount++; // Or handle this scenario differently, e.g., don't count as error but as a skip
+        errorCount++; 
         continue;
       }
 
@@ -346,20 +344,19 @@ export async function batchCreateDraftToolsFromSuggestions(suggestions: Suggeste
 
       const formData: NewToolFormData = {
         name: suggestion.name,
-        website_url: "", // User needs to fill this
+        website_url: "", 
         brief_description: suggestion.brief_description,
         detailed_description: "",
-        logo_url: 'https://placehold.co/100x100.png', // Default placeholder
-        pricing_model: 'Free', // Default
-        platform: "", // Default
+        logo_url: 'https://placehold.co/100x100.png', 
+        pricing_model: 'Free', 
+        platform: "", 
         category_ids: category_ids.length > 0 ? category_ids : [], 
       };
       
-      const createdTool = await _internalCreateTool(formData, false); // No logo scraping for drafts from suggestions
+      const createdTool = await _internalCreateTool(formData, false); 
       if (createdTool) {
         successCount++;
       } else {
-        // This case might not be hit if _internalCreateTool always succeeds or throws
         errorCount++;
       }
     } catch (e) {
@@ -374,6 +371,3 @@ export async function batchCreateDraftToolsFromSuggestions(suggestions: Suggeste
   
   return { successCount, errorCount };
 }
-
-
-    
