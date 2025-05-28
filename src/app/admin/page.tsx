@@ -1,20 +1,24 @@
 
 'use client';
 
-import Link from 'next/link';
+import Link from 'next/link'; // Import useMemo
 import { Button } from '@/components/ui/button';
 import { PlusCircle, ListChecks, Sparkles, Loader2, CheckSquare, Square } from 'lucide-react';
-import { fetchAllToolsForAdmin, getNewToolIdeasAction, batchCreateDraftToolsFromSuggestions } from '@/lib/actions';
+import { fetchAllToolsForAdmin, getNewToolIdeasAction, batchCreateDraftToolsFromSuggestions, fetchCategories } from '@/lib/actions';
 import AdminToolTable from '@/components/admin/AdminToolTable';
 import { Card, CardContent, CardDescription, CardHeader, CardTitle } from '@/components/ui/card';
-import type { Tool, SuggestedToolIdea, BatchCreateResponse } from '@/types';
+import type { Tool, SuggestedToolIdea, BatchCreateResponse, Category } from '@/types'; // Import Category
 import ToolSuggestionDialog from '@/components/admin/ToolSuggestionDialog';
 import { useEffect, useState, useTransition } from 'react';
+import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '@/components/ui/select'; // Import Select components
 import { useToast } from '@/hooks/use-toast';
 
 export default function AdminDashboardPage() {
   const [tools, setTools] = useState<Tool[]>([]);
+  const [filterPricingModel, setFilterPricingModel] = useState<string>('All');
+  const [filterCategory, setFilterCategory] = useState<string>('All'); // State for category filter
   const [isLoadingTools, setIsLoadingTools] = useState(true);
+  const [categories, setCategories] = useState<Category[]>([]); // State for categories
 
   const [suggestedToolIdeas, setSuggestedToolIdeas] = useState<SuggestedToolIdea[]>([]);
   const [isSuggestionsDialogOpen, setIsSuggestionsDialogOpen] = useState(false);
@@ -36,8 +40,19 @@ export default function AdminDashboardPage() {
     }
   };
 
+  const loadCategories = async () => {
+    try {
+      const fetchedCategories = await fetchCategories();
+      setCategories(fetchedCategories);
+    } catch (error) {
+      console.error("Failed to fetch categories:", error);
+      toast({ title: "Error", description: "Failed to load categories.", variant: "destructive" });
+    }
+  };
+
   useEffect(() => {
     loadTools();
+    loadCategories(); // Fetch categories on initial mount
   // eslint-disable-next-line react-hooks/exhaustive-deps
   }, []); // Fetch tools on initial mount
 
@@ -84,6 +99,27 @@ export default function AdminDashboardPage() {
     });
   };
 
+  const handlePrintWebsites = () => {
+    let filteredTools = tools;
+    if (filterPricingModel !== 'All') {
+      filteredTools = tools.filter(tool => tool.pricing_model === filterPricingModel);
+    }
+
+    if (filterCategory !== 'All') {
+      filteredTools = filteredTools.filter(tool => tool.categories.some(cat => cat.id.toString() === filterCategory));
+    }
+
+    const websiteList = filteredTools
+      .map(tool => tool.website_url)
+      .filter(url => url && url.startsWith('http')) // Only include valid URLs
+      .join('\\n'); // Use \\n for line breaks in the text content
+
+    const printWindow = window.open('', '_blank');
+    if (printWindow) {
+      printWindow.document.write(`<pre>${websiteList}</pre>`);
+      printWindow.document.close();
+    }
+  };
   return (
     <div className="space-y-8">
       <div className="flex flex-col sm:flex-row justify-between items-start sm:items-center gap-4">
@@ -100,6 +136,31 @@ export default function AdminDashboardPage() {
             <Link href="/admin/new">
               <PlusCircle className="mr-2 h-5 w-5" /> Add New Tool
             </Link>
+          </Button>
+          <Select value={filterPricingModel} onValueChange={setFilterPricingModel}>
+            <SelectTrigger className="w-[120px]">
+              <SelectValue placeholder="Filter by Pricing" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="All">All Pricing</SelectItem>
+              <SelectItem value="Free">Free</SelectItem>
+              <SelectItem value="Freemium">Freemium</SelectItem>
+              <SelectItem value="Paid">Paid</SelectItem>
+            </SelectContent>
+          </Select>
+          <Select value={filterCategory} onValueChange={setFilterCategory}>
+            <SelectTrigger className="w-[150px]">
+              <SelectValue placeholder="Filter by Category" />
+            </SelectTrigger>
+            <SelectContent>
+              <SelectItem value="All">All Categories</SelectItem>
+              {categories.map(category => (
+                <SelectItem key={category.id} value={category.id.toString()}>{category.name}</SelectItem>
+              ))}
+            </SelectContent>
+          </Select>
+          <Button onClick={handlePrintWebsites} variant="outline">
+             Print Websites List
           </Button>
         </div>
       </div>
