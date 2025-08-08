@@ -1,9 +1,7 @@
 
 'use server';
 
-import * as fs from 'fs';
-import * as path from 'path';
-import { categories as mockCategories, tools as mockTools } from './mock-data';
+import { categories as mockCategories } from './mock-data'; // Keeping categories in mock data for now
 import type { Category, Tool, NewToolFormData, AISuggestionRequest, SuggestedToolIdea, AISuggestNewToolIdeasInput, BatchCreateResponse } from '@/types';
 import { suggestCategories as suggestCategoriesAI } from '@/ai/flows/suggest-categories';
 import { suggestNewToolIdeas as suggestNewToolIdeasAI } from '@/ai/flows/suggest-new-tool-ideas';
@@ -11,9 +9,8 @@ import { revalidatePath } from 'next/cache';
 import axios from 'axios';
 import * as cheerio from 'cheerio';
 
-// Simulate database interactions with latency
-const simulateDBDelay = (delay = 300) => new Promise(resolve => setTimeout(resolve, delay));
-
+// Import MongoDB database functions
+import { getAllAIApps, getAIAppById, addAIApp, updateAIApp, deleteAIApp } from './db';
 
 // Helper function to slugify names for URLs (basic version)
 function slugify(text: string): string {
@@ -113,11 +110,9 @@ async function _internalCreateTool(formData: NewToolFormData, performLogoScrapin
   }
 
 
-  const newId = mockTools.length > 0 ? Math.max(...mockTools.map(t => t.id)) + 1 : 1;
   const toolCategories = mockCategories.filter(cat => formData.category_ids.includes(cat.id));
   
-  const newTool: Tool = {
-    id: newId,
+  const toolToCreate: Omit<Tool, 'id'> = {
     ...formData,
     logo_url: finalLogoUrl,
     date_added: new Date().toISOString(),
@@ -125,28 +120,43 @@ async function _internalCreateTool(formData: NewToolFormData, performLogoScrapin
     is_published: false, // Always created as draft initially by this internal function
     categories: toolCategories,
   };
-  mockTools.unshift(newTool); // Add to the beginning of the array to appear at the top
-  return newTool;
+
+  const createdToolId = await addAIApp(toolToCreate);
+
+  if (!createdToolId) {
+      throw new Error('Failed to create tool in database.');
+  }
+
+  // Fetch the created tool to include the generated _id
+  const createdTool = await getAIAppById(createdToolId);
+
+  if (!createdTool) {
+      // This should theoretically not happen if addAIApp returned a valid ID
+      throw new Error('Failed to retrieve created tool from database.');
+  }
+
+  return createdTool;
 }
 
 
 export async function fetchTools(page: number = 1, limit: number = 10, categoryId?: number, searchQuery?: string): Promise<{ data: Tool[], total: number }> {
-  await simulateDBDelay();
-  let filteredTools = mockTools.filter(tool => tool.is_published);
+  const allTools = await getAllAIApps();
+  let filteredTools = allTools.filter(tool => tool.is_published);
 
   if (categoryId) {
-    filteredTools = filteredTools.filter(tool => tool.categories.some(cat => cat.id === categoryId));
+    // Categories are still mock data, need to ensure correct comparison
+    filteredTools = filteredTools.filter(tool => tool.categories?.some(cat => cat.id === categoryId));
   }
 
   if (searchQuery) {
     const lowercasedQuery = searchQuery.toLowerCase();
-    filteredTools = filteredTools.filter(tool => 
+    filteredTools = filteredTools.filter(tool =>
       tool.name.toLowerCase().includes(lowercasedQuery) ||
       tool.brief_description.toLowerCase().includes(lowercasedQuery) ||
       tool.detailed_description?.toLowerCase().includes(lowercasedQuery)
     );
   }
-  
+
   const total = filteredTools.length;
   const paginatedTools = filteredTools.slice((page - 1) * limit, page * limit);
   return { data: paginatedTools, total };
@@ -154,36 +164,40 @@ export async function fetchTools(page: number = 1, limit: number = 10, categoryI
 
 export async function fetchAllToolsForAdmin(): Promise<Tool[]> {
   await simulateDBDelay();
+  const allTools = await getAllAIApps();
   // Sort by date_added descending to show newest first
-  return [...mockTools].sort((a, b) => new Date(b.date_added).getTime() - new Date(a.date_added).getTime());
+  return allTools.sort((a, b) => new Date(b.date_added).getTime() - new Date(a.date_added).getTime());
 }
 
 
-export async function fetchToolById(id: number): Promise<Tool | undefined> {
-  await simulateDBDelay();
-  return mockTools.find(tool => tool.id === id && tool.is_published);
+export async function fetchToolById(id: string): Promise<Tool | null> {
+  return await getAIAppById(id);
 }
 
-export async function fetchAdminToolById(id: number): Promise<Tool | undefined> {
-  await simulateDBDelay();
-  return mockTools.find(tool => tool.id === id);
+export async function fetchAdminToolById(id: string): Promise<Tool | null> {
+  return await getAIAppById(id);
 }
 
 
 export async function fetchCategories(): Promise<Category[]> {
-  await simulateDBDelay();
   return mockCategories;
 }
 
 export async function createTool(formData: NewToolFormData): Promise<Tool | null> {
-  await simulateDBDelay();
-
-  // Check for duplicates
-  const existingToolByName = mockTools.find(
+  // Check for duplicates by name (need to fetch all for this)
+  const allTools = await getAllAIApps();
+  const existingToolByName = allTools.find(
     (tool) => tool.name.toLowerCase() === formData.name.toLowerCase()
   );
   if (existingToolByName) {
     console.error(`Error: Tool with name "${formData.name}" already exists.`);
+    // Consider returning a more specific error or status
+    return null;
+  }
+  const existingToolByUrl = allTools.find(
+    (tool) => tool.website_url === formData.website_url
+  );
+  if (formData.website_url && existingToolByUrl) {
     return null; 
   }
 
@@ -208,20 +222,22 @@ export async function createTool(formData: NewToolFormData): Promise<Tool | null
   }
 }
 
-export async function updateTool(id: number, formData: NewToolFormData): Promise<Tool | undefined> {
-  await simulateDBDelay();
-  const toolIndex = mockTools.findIndex(t => t.id === id);
-  if (toolIndex === -1) {
-    return undefined;
+export async function updateTool(id: string, formData: NewToolFormData): Promise<Tool | null> {
+  const existingTool = await getAIAppById(id);
+  if (!existingTool) {
+    return null;
   }
 
   // Check for duplicates, excluding the current tool being edited
-  const existingToolByName = mockTools.find(
-    (tool) => tool.id !== id && tool.name.toLowerCase() === formData.name.toLowerCase()
+  const allTools = await getAllAIApps();
+  const existingToolByName = allTools.find(
+    (tool) => tool.id !== id && tool.name.toLowerCase() === formData.name.toLowerCase() // Compare with MongoDB _id
   );
   if (existingToolByName) {
     console.error(`Error: Another tool with name "${formData.name}" already exists.`);
-    return undefined; 
+    // Consider returning a more specific error or status
+    // For now, returning null to match original function signature on failure
+    return null;
   }
 
   if (formData.website_url) {
@@ -230,12 +246,12 @@ export async function updateTool(id: number, formData: NewToolFormData): Promise
     );
     if (existingToolByUrl) {
       console.error(`Error: Another tool with website URL "${formData.website_url}" already exists.`);
-      return undefined;
+      return null;
     }
   }
 
   let finalLogoUrl = formData.logo_url;
-  const currentToolLogo = mockTools[toolIndex].logo_url;
+  const currentToolLogo = existingTool.logo_url; // Use logo from fetched tool
   if (formData.website_url && 
       (!formData.logo_url || formData.logo_url.startsWith('https://placehold.co')) && 
       (formData.logo_url === currentToolLogo || !currentToolLogo || currentToolLogo.startsWith('https://placehold.co'))) {
@@ -254,37 +270,41 @@ export async function updateTool(id: number, formData: NewToolFormData): Promise
      finalLogoUrl = 'https://placehold.co/100x100.png';
   }
 
-
   const toolCategories = mockCategories.filter(cat => formData.category_ids.includes(cat.id));
-  const updatedTool: Tool = {
-    ...mockTools[toolIndex], 
+  const updatedToolData: Partial<Omit<Tool, 'id'>> = {
     ...formData, 
     logo_url: finalLogoUrl,
     last_updated: new Date().toISOString(),
     categories: toolCategories,
+    // is_published state should ideally be managed by togglePublishTool,
+    // but including it here allows changing it during edit if needed.
   };
-  mockTools[toolIndex] = updatedTool;
+  const success = await updateAIApp(id, updatedToolData);
 
   revalidatePath('/tools');
   revalidatePath(`/tools/${id}`);
   revalidatePath('/admin');
   revalidatePath(`/admin/edit/${id}`);
-  return updatedTool;
+
+  // Fetch the updated tool to return its current state
+  if (success) {
+    return await getAIAppById(id);
+  } else {
+    return null; // Or throw an error
+  }
 }
 
-export async function togglePublishTool(id: number): Promise<Tool | undefined> {
-  await simulateDBDelay();
-  const toolIndex = mockTools.findIndex(t => t.id === id);
-  if (toolIndex === -1) {
-    return undefined;
+export async function togglePublishTool(id: string): Promise<Tool | null> {
+  const tool = await getAIAppById(id);
+  if (!tool) {
+    return null;
   }
-  mockTools[toolIndex].is_published = !mockTools[toolIndex].is_published;
-  mockTools[toolIndex].last_updated = new Date().toISOString();
-  
+  const success = await updateAIApp(id, { is_published: !tool.is_published, last_updated: new Date().toISOString() });
+
   revalidatePath('/tools');
   revalidatePath(`/tools/${id}`);
   revalidatePath('/admin');
-  return mockTools[toolIndex];
+  return success ? await getAIAppById(id) : null; // Fetch updated tool if successful
 }
 
 
@@ -302,7 +322,6 @@ export async function getAICategorySuggestions(data: AISuggestionRequest): Promi
 }
 
 export async function getNewToolIdeasAction(count: number = 5): Promise<SuggestedToolIdea[]> {
-  await simulateDBDelay(); 
   try {
     const currentCategories = await fetchCategories();
     const existingCategoryNames = currentCategories.map(cat => cat.name);
@@ -320,12 +339,11 @@ export async function getNewToolIdeasAction(count: number = 5): Promise<Suggeste
 }
 
 export async function batchCreateDraftToolsFromSuggestions(suggestions: SuggestedToolIdea[]): Promise<BatchCreateResponse> {
-  await simulateDBDelay(1000); // Simulate a longer operation for batch
   let successCount = 0;
   let errorCount = 0;
-  
-  const allSysCategories = await fetchCategories();
 
+  const allSysCategories = await fetchCategories();
+  const allExistingTools = await getAllAIApps(); // Fetch all once for duplicate check
   for (const suggestion of suggestions) {
     try {
       const existingToolByName = mockTools.find(
@@ -353,7 +371,8 @@ export async function batchCreateDraftToolsFromSuggestions(suggestions: Suggeste
         category_ids: category_ids.length > 0 ? category_ids : [], 
       };
       
-      const createdTool = await _internalCreateTool(formData, false); 
+      // Use the internal creation logic which now uses MongoDB
+      const createdTool = await _internalCreateTool(formData, false);
       if (createdTool) {
         successCount++;
       } else {
@@ -368,6 +387,6 @@ export async function batchCreateDraftToolsFromSuggestions(suggestions: Suggeste
   if (successCount > 0) {
     revalidatePath('/admin');
   }
-  
+
   return { successCount, errorCount };
 }

@@ -1,7 +1,5 @@
-import { database } from './firebase';
-import { ref, push, get, child, update, remove } from 'firebase/database';
-
-export interface AIApp {
+import { ObjectId } from 'mongodb';
+import { connectToDatabase } from './mongo';export interface AIApp {
   id?: string;
   name: string;
   description: string;
